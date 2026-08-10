@@ -8,6 +8,16 @@ export async function listerCategories() {
 }
 
 
+// Sert à vérifier qu'un libellé n'est pas déjà pris avant d'insérer/modifier.
+export async function trouverCategorieParLibelle(libelle) {
+  const [categorie] = await db
+    .select()
+    .from(categoriesTable)
+    .where(eq(categoriesTable.libelle, libelle));
+  return categorie;
+}
+
+
 export async function creerCategorie(libelle) {
   const [categorie] = await db
     .insert(categoriesTable)

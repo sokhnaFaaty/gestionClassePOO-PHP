@@ -18,6 +18,16 @@ export async function trouverProduit(id) {
 }
 
 
+// Sert à vérifier qu'un libellé n'est pas déjà pris avant d'insérer/modifier.
+export async function trouverProduitParLibelle(libelle) {
+  const [produit] = await db
+    .select()
+    .from(produitsTable)
+    .where(eq(produitsTable.libelle, libelle));
+  return produit;
+}
+
+
 export async function creerProduit({ libelle, prixUnitaire, categorieId, fichierPhoto }) {
   let photoUrl = null;
 

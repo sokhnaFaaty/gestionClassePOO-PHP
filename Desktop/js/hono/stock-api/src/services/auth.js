@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import { randomUUID } from 'node:crypto';
 import { sign } from 'hono/jwt';
 import { db } from '../db/client.js';
 import { usersTable } from '../db/schema.js';
@@ -68,4 +69,80 @@ export async function connecter(email, motDePasse) {
     token,
     user: { id: user.id, nom: user.nom, email: user.email },
   };
+}
+
+
+export async function changerMotDePasse(userId, ancienMotDePasse, nouveauMotDePasse) {
+  const [user] = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.id, userId));
+
+
+  if (!user) {
+    throw new Error('IDENTIFIANTS_INVALIDES');
+  }
+
+
+  const ancienValide = await bcrypt.compare(ancienMotDePasse, user.motDePasse);
+  if (!ancienValide) {
+    throw new Error('ANCIEN_MOT_DE_PASSE_INCORRECT');
+  }
+
+
+  const hash = await bcrypt.hash(nouveauMotDePasse, 10);
+  await db
+    .update(usersTable)
+    .set({ motDePasse: hash })
+    .where(eq(usersTable.id, userId));
+}
+
+
+// Génère un code valable 15 minutes et l'enregistre sur l'utilisateur.
+export async function demanderReinitialisation(email) {
+  const [user] = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.email, email));
+
+
+  if (!user) {
+    throw new Error('UTILISATEUR_INTROUVABLE');
+  }
+
+
+  const token = randomUUID();
+  const expire = new Date(Date.now() + 15 * 60 * 1000);
+
+
+  await db
+    .update(usersTable)
+    .set({ resetToken: token, resetTokenExpire: expire })
+    .where(eq(usersTable.id, user.id));
+
+
+  return token;
+}
+
+
+export async function reinitialiserMotDePasse(token, nouveauMotDePasse) {
+  const [user] = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.resetToken, token));
+
+
+  if (!user || !user.resetTokenExpire || user.resetTokenExpire < new Date()) {
+    throw new Error('CODE_INVALIDE');
+  }
+
+
+  const hash = await bcrypt.hash(nouveauMotDePasse, 10);
+
+
+  // On efface le code : il ne doit servir qu'une seule fois.
+  await db
+    .update(usersTable)
+    .set({ motDePasse: hash, resetToken: null, resetTokenExpire: null })
+    .where(eq(usersTable.id, user.id));
 }
